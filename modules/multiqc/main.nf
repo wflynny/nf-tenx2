@@ -12,7 +12,7 @@ process MULTIQC_DATASET {
     errorStrategy 'ignore'
 
     input:
-        tuple(dataset_id: String, qc_dirs: List<Path>)
+        tuple(dataset_id: String, qc_dirs: Bag<Path>)
 
     stage:
         stageAs qc_dirs, 'multiqc_input/?/*'
@@ -43,7 +43,7 @@ process MULTIQC {
     errorStrategy 'ignore'
 
     input:
-        qc_dirs: List<Path>
+        qc_dirs: Bag<Path>
 
     stage:
         stageAs qc_dirs, 'multiqc_input/?/*'

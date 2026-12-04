@@ -82,8 +82,12 @@ def check_files(pipeline, paths, rules=None):
     problems, ids = [], Counter()
     for path in paths:
         name = os.path.basename(path)
-        with open(path) as fin:
-            record = json.load(fin)
+        try:
+            with open(path) as fin:
+                record = json.load(fin)
+        except json.JSONDecodeError as e:
+            problems.append(f"{name}: not valid JSON ({e})")
+            continue
         problems += [f"{name}: {p}" for p in check_record(pipeline, record, rules)]
         if isinstance(record, dict):
             ids[(record.get("pipeline") or {}).get("dataset_id")] += 1

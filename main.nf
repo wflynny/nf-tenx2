@@ -1,6 +1,7 @@
 #!/usr/bin/env nextflow
 
 nextflow.enable.moduleBinaries = true
+nextflow.enable.types = true
 
 include { GEX        } from "./workflows/gex"
 include { ATAC       } from "./workflows/atac"
@@ -21,7 +22,7 @@ workflow {
         // All params access is confined to this entry workflow
         def version  = workflow.manifest.version
         def pipeline = params.pipeline
-        def pubdir   = workflow.outputDir.toString()
+        def pubdir   = "${workflow.outputDir}"
 
         log.info """
         ==========================================
@@ -35,40 +36,30 @@ workflow {
         ------------------------------------------
         """.stripIndent()
 
-        def json_files = files("${params.inputDir}/*.json")
+        def json_files = files("${params.inputDir}/*.json").toList()
         if (json_files.size() == 0) {
             error "No *.json files directly inside --input-dir ${params.inputDir}"
         }
-        // JsonSlurperClassic gives plain HashMaps; JsonSlurper's LazyMap throws NPEs
-        // under concurrent channel access.
-        def raws = json_files.collect { f ->
-            try {
-                return new groovy.json.JsonSlurperClassic().parseText(f.text)
-            } catch (Exception e) {
-                error "Could not read ${f.name} in --input-dir: ${e.message}"
-            }
+        // Records are parsed only after every JSON passes the check (bad JSON
+        // included). JsonSlurperClassic gives plain HashMaps; JsonSlurper's
+        // LazyMap throws NPEs under concurrent channel access.
+        records = VALIDATE_RECORDS(pipeline, json_files).flatMap { _ok ->
+            json_files.collect { f -> new groovy.json.JsonSlurperClassic().parseText(f.text) as Map }
         }
-        // Records are released only after every JSON passes the check.
-        records = VALIDATE_RECORDS(pipeline, json_files).flatMap { _ok -> raws }
 
         // Each per-assay workflow returns a uniform set of named channels.
         // Pipelines that don't produce a given output emit channel.empty().
         def out
         if (pipeline == 'gex') {
-            GEX(records, version, pubdir)
-            out = GEX.out
+            out = GEX(records, version, pubdir)
         } else if (pipeline == 'atac') {
-            ATAC(records, version, pubdir)
-            out = ATAC.out
+            out = ATAC(records, version, pubdir)
         } else if (pipeline == 'multiome') {
-            MULTIOME(records, version, pubdir)
-            out = MULTIOME.out
+            out = MULTIOME(records, version, pubdir)
         } else if (pipeline == 'visium') {
-            VISIUM(records, version, pubdir)
-            out = VISIUM.out
+            out = VISIUM(records, version, pubdir)
         } else if (pipeline == 'xenium') {
-            XENIUM(records, version)
-            out = XENIUM.out
+            out = XENIUM(records, version)
         } else {
             error "Unknown pipeline '${pipeline}'. Use one of: gex, atac, multiome, visium, xenium"
         }

@@ -1,3 +1,5 @@
+nextflow.enable.types = true
+
 /*
  * FASTQ QC shared by the four NGS workflows: Falco (FastQC) per file, then a
  * MultiQC report per dataset and one for the whole run.
@@ -12,7 +14,7 @@ include { MULTIQC         } from "../modules/multiqc"
 
 workflow FASTQ_QC {
     take:
-        fastqs
+        fastqs: Channel<Tuple>  // (String, Path)
 
     main:
         fastq_ch = fastqs.flatMap { dataset_id, fq_dir ->
@@ -21,11 +23,11 @@ workflow FASTQ_QC {
             }
         }
         qc_dirs     = FASTQC(fastq_ch)
-        ds_reports  = MULTIQC_DATASET(qc_dirs.groupTuple())
+        ds_reports  = MULTIQC_DATASET(qc_dirs.groupBy())
         run_reports = MULTIQC(qc_dirs.map { _id, qc_dir -> qc_dir }.collect())
 
     emit:
-        fastqc          = qc_dirs
-        multiqc_dataset = ds_reports
-        multiqc_run     = run_reports
+        fastqc: Channel<Tuple>          = qc_dirs                                     // (String, Path)
+        multiqc_dataset: Channel<Tuple> = ds_reports                                  // (String, Set<Path>)
+        multiqc_run: Channel<Path>      = run_reports.flatMap { reports -> reports }
 }

@@ -6,7 +6,7 @@ process SPACERANGER_AGGR {
 
     label 'process_high'
 
-    module { task.executor == 'local' ? '' : "spaceranger/${version}" }
+    module task.executor == 'local' ? '' : "spaceranger/${version}"
 
     input:
         tuple(aggr_id: String, version: String, dataset_ids: List<String>, mol_h5s: List<Path>)
@@ -20,7 +20,7 @@ process SPACERANGER_AGGR {
     script:
     def localmem = calc_localmem(task.memory)
     def rec_json = groovy.json.JsonOutput.toJson([pipeline: [dataset_id: aggr_id, tool_version: version]])
-    def csv_content = (['sample_id,molecule_h5'] + [dataset_ids, mol_h5s].transpose().collect { row -> row.join(',') }).join('\\n')
+    def csv_content = 'sample_id,molecule_h5\\n' + (0..<dataset_ids.size()).collect { i -> "${dataset_ids[i]},${mol_h5s[i]}" }.join('\\n')
     """
     printf '${csv_content}\\n' > aggr.csv
 

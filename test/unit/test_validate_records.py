@@ -88,3 +88,10 @@ def test_duplicate_ids_and_all_problems_reported(tmp_path):
     problems = check_files("gex", sorted(tmp_path.glob("*.json")), RULES)
     assert any(p.startswith("c.json:") for p in problems)
     assert any("appear in more than one input JSON" in p for p in problems)
+
+
+def test_bad_json_is_reported(tmp_path):
+    (tmp_path / "a.json").write_text(json.dumps(load("gex_count_simple.json")))
+    (tmp_path / "b.json").write_text('{"pipeline": ')
+    problems = check_files("gex", sorted(tmp_path.glob("*.json")), RULES)
+    assert len(problems) == 1 and problems[0].startswith("b.json: not valid JSON")

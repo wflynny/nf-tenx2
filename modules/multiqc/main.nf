@@ -1,24 +1,24 @@
+nextflow.enable.types = true
+
 /*
- * Aggregate FastQC (and other) reports with MultiQC.
- * Collects all QC outputs for a pipeline run into a single report.
- *
- * Handles the case where no valid QC files are available
- * (e.g., FASTQC found no FASTQ files to analyze).
+ * MultiQC reports over FastQC results: one per dataset and one for the run.
+ * Each emits multiqc_report.html and multiqc_data/. QC must not fail the
+ * pipeline, so if MultiQC finds nothing, the task emits no files.
  */
-/*
- * Per-dataset MultiQC report — groups FastQC results by dataset_id.
- */
+
 process MULTIQC_DATASET {
     label 'process_single'
 
     errorStrategy 'ignore'
 
     input:
-        tuple val(meta), path(qc_files, stageAs: 'multiqc_input/?/*')
+        tuple(dataset_id: String, qc_dirs: Bag<Path>)
+
+    stage:
+        stageAs qc_dirs, 'multiqc_input/?/*'
 
     output:
-        tuple val(meta), path("multiqc_report.html"),  emit: html, optional: true
-        tuple val(meta), path("multiqc_data"),         emit: data, optional: true
+        tuple(dataset_id, files("multiqc_{report.html,data}", optional: true))
 
     script:
     """
@@ -37,21 +37,19 @@ process MULTIQC_DATASET {
     """
 }
 
-/*
- * Run-level MultiQC report — aggregates all FastQC results across datasets.
- */
 process MULTIQC {
     label 'process_single'
 
-    // Don't fail the pipeline if MultiQC has nothing to report
     errorStrategy 'ignore'
 
     input:
-        path(qc_files, stageAs: 'multiqc_input/?/*')
+        qc_dirs: Bag<Path>
+
+    stage:
+        stageAs qc_dirs, 'multiqc_input/?/*'
 
     output:
-        path("multiqc_report.html"),  emit: html, optional: true
-        path("multiqc_data"),         emit: data, optional: true
+        files("multiqc_{report.html,data}", optional: true)
 
     script:
     """

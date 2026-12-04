@@ -1,16 +1,18 @@
+nextflow.enable.types = true
+
 include { calc_localmem } from "../utils"
 
 process XENIUMRANGER_RELABEL {
 
     label 'process_high'
 
-    module { task.executor == 'local' ? '' : "xeniumranger/${record.pipeline.tool_version}" }
+    module task.executor == 'local' ? '' : "xeniumranger/${record.pipeline.tool_version}"
 
     input:
-        val(record)
+        record: Map
 
     output:
-        tuple val(record), path("xenium-relabel"), emit: results
+        results = tuple(record, file("xenium-relabel"))
 
     script:
     def localmem  = calc_localmem(task.memory)

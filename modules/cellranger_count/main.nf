@@ -7,7 +7,7 @@ process CELLRANGER_COUNT {
 
     label 'process_high'
 
-    module { task.executor == 'local' ? '' : "cellranger/${record.pipeline.tool_version}" }
+    module task.executor == 'local' ? '' : "cellranger/${record.pipeline.tool_version}"
 
     input:
         tuple(record: TenxNGSRecord, libraries_csv: Path)

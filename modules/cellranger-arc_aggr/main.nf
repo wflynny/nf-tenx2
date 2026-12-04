@@ -6,7 +6,7 @@ process CELLRANGER_ARC_AGGR {
 
     label 'process_high'
 
-    module { task.executor == 'local' ? '' : "cellranger-arc/${version}" }
+    module task.executor == 'local' ? '' : "cellranger-arc/${version}"
 
     input:
         tuple(aggr_id: String, version: String, reference: String, dataset_ids: List<String>,
@@ -23,7 +23,7 @@ process CELLRANGER_ARC_AGGR {
     script:
     def localmem = calc_localmem(task.memory)
     def rec_json = groovy.json.JsonOutput.toJson([pipeline: [dataset_id: aggr_id, tool_version: version], reference: reference])
-    def csv_content = (['library_id,atac_fragments,per_barcode_metrics,gex_molecule_info'] + [dataset_ids, atac_frags, pbm, gex_mol].transpose().collect { row -> row.join(',') }).join('\\n')
+    def csv_content = 'library_id,atac_fragments,per_barcode_metrics,gex_molecule_info\\n' + (0..<dataset_ids.size()).collect { i -> "${dataset_ids[i]},${atac_frags[i]},${pbm[i]},${gex_mol[i]}" }.join('\\n')
     """
     printf '${csv_content}\\n' > aggr.csv
 

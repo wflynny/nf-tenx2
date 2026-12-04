@@ -1,3 +1,5 @@
+nextflow.enable.types = true
+
 /*
  * Copy resolved FASTQs to the per-dataset client-accessible publish dir.
  *
@@ -16,15 +18,14 @@ process PUBLISH_FASTQS {
     label 'process_low'
 
     input:
-        tuple val(record), path(fastq_dir)
-        val(pubdir)
+        tuple(dataset_id: String, fastq_dir: Path)
+        pubdir: String
 
     output:
-        tuple val(record), path("manifest.txt"), emit: manifest
+        file("manifest.txt")
 
     script:
-    def datasetId = record.pipeline.dataset_id
-    def dest      = "${pubdir}/${datasetId}/fastq"
+    def dest      = "${pubdir}/${dataset_id}/fastq"
     def parallel  = Math.max(task.cpus * 2, 4)
     """
     mkdir -p '${dest}'

@@ -21,16 +21,14 @@ workflow {
     }
     run2.resolve('Lib1_S1_L001_R1_001.fastq.gz').text = 'run2'
 
-    def rec = [pipeline: [dataset_id: 'ResolveTest'],
-               libraries: [[fastq_id: 'Lib1', fastqs: run1.toString()], [fastq_id: 'Lib1', fastqs: "${run2}/"]]]
+    def libraries = [[fastq_id: 'Lib1', fastqs: run1.toString()], [fastq_id: 'Lib1', fastqs: "${run2}/"]]
     def expected = [
         '20261109_GT26-Test-338/Lib1_S1_L001_R1_001.fastq.gz',
         '20261109_GT26-Test-338/Lib1_S1_L001_R2_001.fastq.gz',
         '20261120_GT26-Test-338-run2/Lib1_S1_L001_R1_001.fastq.gz',
     ]
 
-    RESOLVE_FASTQS(channel.of(rec))
-    RESOLVE_FASTQS.out.fastq.subscribe { _rec, fq_dir ->
+    RESOLVE_FASTQS(channel.of(tuple('ResolveTest', libraries))).subscribe { _id, fq_dir ->
         def got = files("${fq_dir}/**.fastq.gz").collect { f -> fq_dir.relativize(f).toString() }.sort()
         assert got == expected : "RESOLVE_FASTQS resolved ${got}, expected ${expected}"
         println "resolve_fastqs: OK"

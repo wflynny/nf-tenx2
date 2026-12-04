@@ -1,3 +1,5 @@
+nextflow.enable.types = true
+
 /*
  * Resolve and filter FASTQs for a dataset.
  *
@@ -9,8 +11,8 @@
  * (..._GT26-FlynnB-338-run2/) whose FASTQs share file names with the first.
  *
  * Runs on a compute node so filesystem access is guaranteed.
- * Takes only val(record) — reads directly from the filesystem paths
- * in the record, no Nextflow path staging of input directories.
+ * Takes the dataset_id and the record's libraries, and reads the FASTQ
+ * folders directly; they are not staged by Nextflow.
  *
  * The FASTQ filename prefix is taken from the library's `fastq_id`
  * field (multi mode) or `sample` field (count mode).
@@ -19,18 +21,19 @@ process RESOLVE_FASTQS {
     label 'process_single'
 
     input:
-        val(record)
+        tuple(dataset_id: String, libraries: List<Map>)
 
     output:
-        tuple val(record), path("fastq"), emit: fastq
+        tuple(dataset_id, file("fastq"))
 
     script:
-    def dirs = record.libraries.collect { lib -> new File(lib.fastqs.toString()).path }.unique()
-    def prefixes = record.libraries.collect { lib -> lib.fastq_id ?: lib.sample }.unique()
+    // Strip trailing slashes so /a/run1/ and /a/run1 count as one folder.
+    def dirs = libraries.collect { lib -> lib.fastqs.toString().replaceAll('/+$', '') }.toSet()
+    def prefixes = libraries.collect { lib -> (lib.fastq_id ?: lib.sample) as String }.toSet()
     // Anchor on the Illumina _S<n>_ token so prefix Lib1 does not match Lib10_S2_...
     def grep_args = prefixes.collect { p -> "-e '^${p}_S[0-9][0-9]*_'" }.join(' ')
     def links = dirs.collect { d ->
-        def sub = "fastq/${new File(d).name}"
+        def sub = "fastq/${d.tokenize('/').last()}"
         """
     mkdir -p '${sub}'
     find -L '${d}' -name '*.fastq.gz' | while read -r fq; do
@@ -51,9 +54,9 @@ process RESOLVE_FASTQS {
     """
 
     stub:
-    def cmds = record.libraries.collect { lib ->
+    def cmds = libraries.collect { lib ->
         def p = lib.fastq_id ?: lib.sample
-        def sub = "fastq/${new File(lib.fastqs.toString()).name}"
+        def sub = "fastq/${lib.fastqs.toString().tokenize('/').last()}"
         "mkdir -p '${sub}' && touch '${sub}/${p}_S1_L001_R1_001.fastq.gz' '${sub}/${p}_S1_L001_R2_001.fastq.gz'"
     }.join('\n    ')
     """

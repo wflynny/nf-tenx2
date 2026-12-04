@@ -1,57 +1,41 @@
+nextflow.enable.types = true
+
 include { XENIUMRANGER_RESEGMENT              } from "../modules/xeniumranger_resegment"
 include { XENIUMRANGER_RELABEL                } from "../modules/xeniumranger_relabel"
 include { MD5SUM                              } from "../modules/hash"
-include { MD5SUM as MD5SUM_RELABEL            } from "../modules/hash"
 include { CAPTURE_WORKFLOW                    } from "../modules/metadata"
 include { GENERATE_METADATA                   } from "../modules/metadata"
-include { GENERATE_METADATA as GENERATE_METADATA_RELABEL } from "../modules/metadata"
 include { capture_workflow_json                           } from "../modules/utils"
 
 workflow XENIUM {
     take:
-        records
-        pipeline_version
+        records: Channel<Map>
+        pipeline_version: String
 
     main:
-        wf_json = CAPTURE_WORKFLOW(capture_workflow_json(pipeline_version))
+        wf_json = CAPTURE_WORKFLOW(channel.value(capture_workflow_json(pipeline_version)))
 
-        branched = records
-            .branch { rec ->
-                resegment: rec.xenium?.action == 'resegment'
-                relabel:   rec.xenium?.action == 'relabel'
-            }
+        reseg_out   = XENIUMRANGER_RESEGMENT(records.filter { rec -> rec.xenium?.action == 'resegment' })
+        relabel_out = XENIUMRANGER_RELABEL(records.filter { rec -> rec.xenium?.action == 'relabel' })
 
-        // Resegment
-        reseg_out  = XENIUMRANGER_RESEGMENT(branched.resegment)
-        reseg_hash = MD5SUM(reseg_out.results)
+        all_results   = reseg_out.mix(relabel_out)
+        output_hashes = MD5SUM(all_results.map { rec, dir -> tuple(rec.pipeline.dataset_id as String, dir) })
 
-        // No input checksums or metrics for xenium - pass empty placeholders
-        reseg_meta_ch = reseg_hash.hashes
-            .map { rec, output_checksums ->
-                tuple(rec, output_checksums, file("NO_INPUT_CHECKSUMS"), file("NO_METRICS"))
-            }
-
-        GENERATE_METADATA(reseg_meta_ch, wf_json.json)
-
-        // Relabel
-        relabel_out  = XENIUMRANGER_RELABEL(branched.relabel)
-        relabel_hash = MD5SUM_RELABEL(relabel_out.results)
-
-        relabel_meta_ch = relabel_hash.hashes
-            .map { rec, output_checksums ->
-                tuple(rec, output_checksums, file("NO_INPUT_CHECKSUMS"), file("NO_METRICS"))
-            }
-
-        GENERATE_METADATA_RELABEL(relabel_meta_ch, wf_json.json)
+        // No input checksums or metrics for xenium. Typed join works on records.
+        meta_ch = all_results
+            .map { rec, _dir -> record(id: rec.pipeline.dataset_id as String, raw: rec) }
+            .join(output_hashes.map { id, md5 -> record(id: id, out_md5: md5) }, by: 'id')
+            .map { r -> tuple(r.id, r.raw, r.out_md5, null, null) }
+        meta_out = GENERATE_METADATA(meta_ch, wf_json)
 
     emit:
-        results          = reseg_out.results.mix(relabel_out.results)
-        metadata         = GENERATE_METADATA.out.metadata.mix(GENERATE_METADATA_RELABEL.out.metadata)
-        input_checksums  = channel.empty()
-        fastqc           = channel.empty()
-        multiqc_dataset  = channel.empty()
-        multiqc_run      = channel.empty()
-        aggr_results     = channel.empty()
-        aggr_metrics     = channel.empty()
-        aggr_checksums   = channel.empty()
+        results: Channel<Tuple>         = all_results      // (Map, Path)
+        metadata: Channel<Tuple>        = meta_out         // (String, Path)
+        input_checksums: Channel<Tuple> = channel.empty()  // (String, Path)
+        fastqc: Channel<Tuple>          = channel.empty()  // (String, Path)
+        multiqc_dataset: Channel<Tuple> = channel.empty()  // (String, Set<Path>)
+        multiqc_run: Channel<Path>      = channel.empty()
+        aggr_results: Channel<Tuple>    = channel.empty()  // (String, Path)
+        aggr_metrics: Channel<Tuple>    = channel.empty()  // (String, Path)
+        aggr_checksums: Channel<Tuple>  = channel.empty()  // (String, Path)
 }

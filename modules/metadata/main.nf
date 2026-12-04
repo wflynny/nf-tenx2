@@ -1,3 +1,5 @@
+nextflow.enable.types = true
+
 /*
  * Metadata collection for nf-tenx2.
  *
@@ -10,13 +12,13 @@ process CAPTURE_WORKFLOW {
     label 'process_single'
 
     input:
-        val(workflow_json_str)
+        workflow_json: String
 
     output:
-        path("workflow.json"), emit: json
+        file("workflow.json")
 
     script:
-    def escaped = workflow_json_str.replace("'", "'\\''")
+    def escaped = workflow_json.replace("'", "'\\''")
     """
     printf '%s\\n' '${escaped}' > workflow.json
     """
@@ -28,30 +30,29 @@ process CAPTURE_WORKFLOW {
 }
 
 /*
- * Generate comprehensive pipeline metadata.
- *
- * Input channel: tuple(record, output_checksums.md5)
- *   — this is the minimum; input_checksums and metrics are optional.
- * Additional channels:
- *   - path(workflow_json)
- *   - tuple(record, input_checksums.md5)  [optional, joined by caller]
- *   - tuple(record, metrics_file)         [optional, joined by caller]
- *
- * The caller joins these before passing. If input checksums or metrics aren't
- * available (e.g. Xenium), the caller passes empty placeholder files.
+ * Write pipeline-metadata.json for one dataset: the record (raw input JSON),
+ * the workflow JSON, output and input checksums, and collected metrics.
+ * Xenium has no input checksums or metrics and passes null for both.
  */
 process GENERATE_METADATA {
     label 'process_single'
 
     input:
-        tuple val(record), path("output_checksums.md5"), path("input_checksums.md5"), path("collected_metrics.json")
-        path(workflow_json)
+        tuple(dataset_id: String, record: Map, out_md5: Path, in_md5: Path?, metrics: Path?)
+        workflow_json: Path
+
+    stage:
+        // Both checksum files arrive as hashes.md5.
+        stageAs out_md5, 'output_checksums.md5'
+        stageAs in_md5, 'input_checksums.md5'
 
     output:
-        tuple val(record), path("pipeline-metadata.json"), emit: metadata
+        tuple(dataset_id, file("pipeline-metadata.json"))
 
     script:
     def jsonRecord = groovy.json.JsonOutput.toJson(record)
+    def in_arg = in_md5 != null ? '--input-checksums input_checksums.md5' : ''
+    def metrics_arg = metrics != null ? "--metrics ${metrics}" : ''
     """
     cat <<- 'HEREDOC' > rec.json
     ${jsonRecord}
@@ -61,9 +62,7 @@ process GENERATE_METADATA {
         --record rec.json \\
         --workflow ${workflow_json} \\
         --out pipeline-metadata.json \\
-        --input-checksums input_checksums.md5 \\
-        --output-checksums output_checksums.md5 \\
-        --metrics collected_metrics.json
+        --output-checksums output_checksums.md5 ${in_arg} ${metrics_arg}
     """
 
     stub:

@@ -1,10 +1,17 @@
+nextflow.enable.types = true
+
+/*
+ * MD5 of every file under a result dir. id is a dataset_id or aggr_id.
+ */
 process MD5SUM {
     label 'process_single'
 
     input:
-        tuple val(record), path(result_dir)
+        tuple(id: String, result_dir: Path)
+
     output:
-        tuple val(record), path("hashes.md5"), emit: hashes
+        tuple(id, file("hashes.md5"))
+
     script:
     """
     find -L ${result_dir} -type f -not -name '.*' | sort | while read -r f; do
@@ -15,45 +22,5 @@ process MD5SUM {
     stub:
     """
     echo "d41d8cd98f00b204e9800998ecf8427e stub_file" > hashes.md5
-    """
-}
-
-process SHA1SUM {
-    input:
-        tuple val(record), path(result_dir)
-    output:
-        tuple val(record), path("hashes.sha1"), emit: hashes
-    script:
-    """
-    find ${result_dir} -type f | sort | while read -r f; do
-        sha1sum "\$f"
-    done > hashes.sha1
-    """
-
-    stub:
-    """
-    echo "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  stub_file" > hashes.sha1
-    """
-}
-
-process SHA256SUM {
-    label 'process_single'
-
-    input:
-        tuple val(record), path(result_dir)
-
-    output:
-        tuple val(record), path("hashes.sha256"), emit: hashes
-
-    script:
-    """
-    find ${result_dir} -type f | sort | while read -r f; do
-        sha256sum "\$f"
-    done > hashes.sha256
-    """
-
-    stub:
-    """
-    echo "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  stub_file" > hashes.sha256
     """
 }

@@ -1,18 +1,20 @@
+nextflow.enable.types = true
+
 /*
  * Collect metric files from a *ranger output directory into a single JSON.
  *
  * Tool-agnostic: collect_metrics.py just traverses the directory for metric
  * file patterns, so one process serves every assay (mirrors MD5SUM). Runs in
- * parallel with the per-assay tool output hashing.
+ * parallel with the per-assay tool output hashing. id is a dataset_id or aggr_id.
  */
 process COLLECT_METRICS {
     label 'process_single'
 
     input:
-        tuple val(record), path(result_dir)
+        tuple(id: String, result_dir: Path)
 
     output:
-        tuple val(record), path("collected_metrics.json"), emit: metrics
+        tuple(id, file("collected_metrics.json"))
 
     script:
     """

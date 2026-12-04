@@ -24,7 +24,7 @@ METADATA_SCHEMA_VERSION = "1.3.0"
 def parse_checksum_file(path):
     """Parse a standard md5sum/sha256sum output file into a list of dicts."""
     checksums = []
-    # Xenium has no input checksums and passes a placeholder path that does not exist.
+    # A missing file means no checksums (Xenium has no input checksums).
     if not Path(path).exists():
         return checksums
     with open(path, "r") as fin:
@@ -67,8 +67,7 @@ def create_metadata(args):
         for p in args.output_checksums:
             metadata["output_checksums"].extend(parse_checksum_file(p))
 
-    # Metrics, keyed by file path relative to the tool output dir. Xenium has
-    # none and passes a placeholder path that does not exist.
+    # Metrics, keyed by file path relative to the tool output dir. Xenium has none.
     metadata["metrics"] = {}
     if args.metrics and args.metrics.exists():
         with open(args.metrics, "r") as fin:

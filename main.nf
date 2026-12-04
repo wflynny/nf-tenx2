@@ -98,20 +98,20 @@ output {
     }
     // Per-dataset pipeline metadata JSON
     metadata {
-        path { rec, _meta -> rec.pipeline.dataset_id }
+        path { dataset_id, _meta -> dataset_id }
     }
     // Per-dataset FASTQ input checksums. Entries are fastq/..., so the file
     // sits at the dataset root (md5sum -c from <dataset_id>/).
     input_checksums {
-        path { rec, _md5 -> rec.pipeline.dataset_id }
+        path { dataset_id, _md5 -> dataset_id }
     }
     // Per-dataset FastQC results (one <run>_<file>_fastqc dir per FASTQ)
     fastqc {
-        path { meta, _qc_dir -> "${meta.dataset_id}/fastq/qc" }
+        path { dataset_id, _qc_dir -> "${dataset_id}/fastq/qc" }
     }
     // Per-dataset MultiQC report
     multiqc_dataset {
-        path { meta, _file -> "${meta.dataset_id}/fastq/qc" }
+        path { dataset_id, _files -> "${dataset_id}/fastq/qc" }
     }
     // Run-level MultiQC report
     multiqc_run {

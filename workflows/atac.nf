@@ -10,7 +10,7 @@ include { COLLECT_METRICS                     } from "../modules/collect_metrics
 include { COLLECT_METRICS as COLLECT_METRICS_AGGR } from "../modules/collect_metrics"
 include { CAPTURE_WORKFLOW                    } from "../modules/metadata"
 include { GENERATE_METADATA                   } from "../modules/metadata"
-include { RECORD_TO_JSON_FILE_TYPED as RECORD_TO_JSON_FILE } from "../modules/file_parsing_typed"
+include { RECORD_TO_JSON_FILE                 } from "../modules/file_parsing"
 include { JSON_TO_LIBRARIES_CSV               } from "../modules/file_parsing"
 include { recordFromMap                       } from "../modules/types"
 include { capture_workflow_json               } from "../modules/utils"
@@ -30,30 +30,32 @@ workflow ATAC {
         wf_json = CAPTURE_WORKFLOW(capture_workflow_json(pipeline_version))
 
         // -- Resolve FASTQs on compute node
-        resolved = RESOLVE_FASTQS(validated)
+        resolved = RESOLVE_FASTQS(validated.map { rec -> tuple(rec.pipeline.dataset_id, rec.libraries) })
 
         // -- Publish FASTQs to client-accessible dir on a compute node
         //    (decoupled from analysis; nothing downstream depends on it).
-        PUBLISH_FASTQS(resolved.fastq, pubdir)
+        PUBLISH_FASTQS(resolved, pubdir)
 
         // -- FASTQ QC: Falco per file, MultiQC per dataset and per run --
-        qc = FASTQ_QC(resolved.fastq)
+        qc = FASTQ_QC(resolved)
 
         // -- Hash inputs (parallel with tool)
-        input_hashes = MD5SUM_INPUTS(resolved.fastq)
+        input_hashes = MD5SUM_INPUTS(resolved)
 
         // -- Tool execution
         tool_json = RECORD_TO_JSON_FILE(validated)
         tool_csv  = JSON_TO_LIBRARIES_CSV(tool_json)
         tool_out  = CELLRANGER_ATAC_COUNT(tool_csv)
-        output_hashes = MD5SUM(tool_out.results)
-        tool_metrics  = COLLECT_METRICS(tool_out.results)
+        tool_dirs     = tool_out.results.map { rec, dir -> tuple(rec.pipeline.dataset_id, dir) }
+        output_hashes = MD5SUM(tool_dirs)
+        tool_metrics  = COLLECT_METRICS(tool_dirs)
 
-        meta_ch = output_hashes.hashes
-            .join(input_hashes.hashes)
-            .join(tool_metrics.metrics)
-            .map { rec, out_md5, in_md5, metrics -> tuple(rec.raw, out_md5, in_md5, metrics) }
-        GENERATE_METADATA(meta_ch, wf_json.json)
+        meta_ch = tool_out.results
+            .map { rec, _dir -> tuple(rec.pipeline.dataset_id, rec.raw) }
+            .join(output_hashes)
+            .join(input_hashes)
+            .join(tool_metrics)
+        meta_out = GENERATE_METADATA(meta_ch, wf_json)
 
         // -- cellranger-atac aggr (optional)
         aggr_ch = tool_out.results
@@ -66,19 +68,19 @@ workflow ATAC {
             .groupTuple(by: [0, 1, 2])
 
         CELLRANGER_ATAC_AGGR(aggr_ch)
-        MD5SUM_AGGR(CELLRANGER_ATAC_AGGR.out.results)
-        COLLECT_METRICS_AGGR(CELLRANGER_ATAC_AGGR.out.results)
+        aggr_hashes      = MD5SUM_AGGR(CELLRANGER_ATAC_AGGR.out.results)
+        aggr_metrics_out = COLLECT_METRICS_AGGR(CELLRANGER_ATAC_AGGR.out.results)
 
     emit:
         // Lower the typed record back to its raw map at the workflow boundary so
         // downstream publishing (incl. the datasets.json index) is unchanged.
         results          = tool_out.results.map { rec, dir -> tuple(rec.raw, dir) }
-        metadata         = GENERATE_METADATA.out.metadata
-        input_checksums  = input_hashes.hashes.map { rec, md5 -> tuple(rec.raw, md5) }
+        metadata         = meta_out
+        input_checksums  = input_hashes
         fastqc           = qc.fastqc
         multiqc_dataset  = qc.multiqc_dataset
         multiqc_run      = qc.multiqc_run
         aggr_results     = CELLRANGER_ATAC_AGGR.out.results
-        aggr_metrics     = COLLECT_METRICS_AGGR.out.metrics
-        aggr_checksums   = MD5SUM_AGGR.out.hashes
+        aggr_metrics     = aggr_metrics_out
+        aggr_checksums   = aggr_hashes
 }

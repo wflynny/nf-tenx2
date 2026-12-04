@@ -1,27 +1,26 @@
-/*
- * File format conversion between JSON records and cellranger CSV formats.
- *
- * Design: the canonical internal format is a JSON record (parsed as a Groovy map
- * flowing through channels). These processes serialize/deserialize between that
- * representation and the CSV formats required by cellranger count/multi.
- */
+nextflow.enable.types = true
 
 /*
- * Map-based record serializers. The typed (TenxNGSRecord) counterparts used by the
- * GEX workflow live in ../file_parsing_typed; these remain here for the
- * atac/multiome/visium workflows that still pass raw Map records.
+ * Conversions from a TenxNGSRecord to the files the 10x tools read:
+ * rec.json (the record's original JSON), then libraries.csv or multi.csv.
+ */
+
+include { TenxNGSRecord } from "../types"
+
+/*
+ * Write the record's original JSON (record.raw) to rec.json.
  */
 process RECORD_TO_JSON_FILE {
     label 'process_single'
 
     input:
-        val(record)
+        record: TenxNGSRecord
 
     output:
-        tuple val(record), path("rec.json")
+        tuple(record, file("rec.json"))
 
     script:
-    def jsonString = groovy.json.JsonOutput.toJson(record)
+    def jsonString = groovy.json.JsonOutput.toJson(record.raw)
     """
     cat <<- 'HEREDOC' > rec.json
     ${jsonString}
@@ -29,7 +28,7 @@ process RECORD_TO_JSON_FILE {
     """
 
     stub:
-    def jsonString = groovy.json.JsonOutput.toJson(record)
+    def jsonString = groovy.json.JsonOutput.toJson(record.raw)
     """
     cat <<- 'HEREDOC' > rec.json
     ${jsonString}
@@ -37,14 +36,54 @@ process RECORD_TO_JSON_FILE {
     """
 }
 
+/*
+ * Convert a record JSON into a cellranger multi CSV (GEX multi path only).
+ */
+process JSON_TO_MULTI_CSV {
+    label 'process_single'
+
+    input:
+        tuple(record: TenxNGSRecord, rec_json: Path)
+
+    stage:
+        stageAs rec_json, 'rec.json'
+
+    output:
+        tuple(record, file("multi.csv"))
+
+    script:
+    """
+    cellranger_csv.py \\
+        --input-file rec.json \\
+        --output-type multi \\
+        --output-file multi.csv
+    """
+
+    stub:
+    """
+    echo "[gene-expression]" > multi.csv
+    echo "reference,/stub/ref" >> multi.csv
+    echo "" >> multi.csv
+    echo "[libraries]" >> multi.csv
+    echo "fastq_id,fastqs,feature_types" >> multi.csv
+    echo "stub,/stub/fastqs,Gene Expression" >> multi.csv
+    """
+}
+
+/*
+ * Convert a record JSON into a libraries CSV (count tools).
+ */
 process JSON_TO_LIBRARIES_CSV {
     label 'process_single'
 
     input:
-        tuple val(record), path("rec.json")
+        tuple(record: TenxNGSRecord, rec_json: Path)
+
+    stage:
+        stageAs rec_json, 'rec.json'
 
     output:
-        tuple val(record), path("libraries.csv")
+        tuple(record, file("libraries.csv"))
 
     script:
     """

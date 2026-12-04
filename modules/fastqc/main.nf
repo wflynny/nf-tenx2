@@ -1,3 +1,5 @@
+nextflow.enable.types = true
+
 /*
  * Run Falco (FastQC-compatible) on individual FASTQ files.
  *
@@ -14,14 +16,14 @@ process FASTQC {
     label 'process_single'
 
     input:
-        tuple val(meta), path(fastq)
+        tuple(dataset_id: String, run: String, fastq: Path)
 
     output:
-        tuple val(meta), path("${base}_fastqc"), emit: results
+        tuple(dataset_id, file("*_fastqc"))
 
     script:
-    def name = "${meta.run}_${fastq.name}"
-    base = name.replaceAll(/\.f(ast)?q\.gz$/, '')
+    def name = "${run}_${fastq.name}"
+    def base = name.replaceAll(/\.f(ast)?q\.gz$/, '')
     """
     ln -s ${fastq} '${name}'
     mkdir -p ${base}_fastqc
@@ -29,7 +31,7 @@ process FASTQC {
     """
 
     stub:
-    base = "${meta.run}_${fastq.name}".replaceAll(/\.f(ast)?q\.gz$/, '')
+    def base = "${run}_${fastq.name}".replaceAll(/\.f(ast)?q\.gz$/, '')
     """
     mkdir -p ${base}_fastqc
     touch ${base}_fastqc/fastqc_data.txt

@@ -29,7 +29,7 @@ jobs:
 
       - uses: nf-core/setup-nextflow@v3
         with:
-          version: "26.04.4"
+          version: "26.10.7"
           java-version: "21"
 
       - name: Lint Nextflow code
